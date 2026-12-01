@@ -1,0 +1,8 @@
+{
+  "source": "NomadCast/system/monitor",
+  "sha256": {
+    "CMakeLists.txt": "2d71f193cb8cfe2baa9e1ff762efd1030bd8de99fa4d2fbc158eb42b2bae17c7",
+    "monitor.c": "e7d426c85ac2b14ed82ebd56f0508a253095638b45c0351c376b9f1ebeefe406",
+    "monitor.h": "08f7dcf5bbe874fa9aa4335ea10db046fcf11c1ac96017ad354ba90ddacbd9a1"
+  }
+}

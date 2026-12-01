@@ -8,7 +8,7 @@
  *
  * 两者可以并存：同时注册 HID Service 和自定义服务，按 text_mode 选用哪条通道发。
  *
- * NimBLE 已在核心 IDF 内，sdkconfig.defaults 里已开 CONFIG_BT_NIMBLE_ENABLED。
+ * ESP32-P4 无内置 BLE；后端需先接入产品选定的外部无线方案。
  * 参考起点：ESP-IDF 例程 examples/bluetooth/esp_hid_device
  */
 

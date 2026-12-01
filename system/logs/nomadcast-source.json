@@ -1,0 +1,11 @@
+{
+  "source": "NomadCast/system/logs",
+  "sha256": {
+    "CMakeLists.txt": "c9cb481a8dfea6ba239acc0aeb3f2cfe4d83a2df9aecbc2161e794c4583a1681",
+    "log_capture.c": "a46e3a361f6ec72c0d6f249e56f7b90f0952b8a8c505fc275d628ae2a2c84698",
+    "log_system.c": "b07ff843526831d863214c7f4354e340600bcc6a738792df0819225dfaca9198",
+    "log_system.h": "24f5b4f881fab931e88db435002f4919c77ff3cb6b346dc8b605a89afbd0330f",
+    "log_uploader.c": "f3f0e377cb9cb9f993c83cebc1932b14343e7eaef998d7d8c447d05661c2a9d9",
+    "log_uploader.h": "4862b113144045fd3e8d0b252089372aaa9f50b5e69a36123888d2507e1ba913"
+  }
+}

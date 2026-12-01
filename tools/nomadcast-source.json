@@ -1,0 +1,9 @@
+{
+  "source": "NomadCast/tools",
+  "sha256": {
+    "check_firmware_size.py": "597e138d996e888d970864e0706949f5a47d048ee1c671b848c37f852559aef7",
+    "c_font.py": "822de05e42e1920430a379f269eb7767382b4844fb0288bfd13dfd32bab768e4",
+    "download_icons.py": "af72dbe0bc98269298ed4d330dcd663bd1e714a9e18f4778d9b87ecb6731ec31",
+    "LVGLImage.py": "35c85e45e6f1e595d06264ea06bae38cdbb7fcc58627938a25e0205671f6be16"
+  }
+}

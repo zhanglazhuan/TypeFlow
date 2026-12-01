@@ -1,0 +1,5 @@
+config TYPEFLOW_SETTINGS_APP
+    bool
+    default y
+    select LV_USE_SLIDER
+    select LV_FONT_MONTSERRAT_28

@@ -1,108 +1,211 @@
+/* ESP32-P4 / HD69001C40: board power, reset, DSI/DPI and PWM ownership. */
 #include "display_control.h"
-#include "typeflow_v1.h"
-
-#include "driver/gpio.h"
-#include "driver/spi_master.h"
-#include "esp_lcd_panel_st7789.h"
-#include "esp_lcd_panel_vendor.h"
-#include "esp_log.h"
+#include "typeflow_hd69001.h"
+#include "jd9365.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_check.h"
+#include "esp_lcd_mipi_dsi.h"
+#include "esp_ldo_regulator.h"
+#include "esp_psram.h"
 
 static const char *TAG = "disp_ctl";
+static esp_lcd_dsi_bus_handle_t s_bus;
+static esp_lcd_panel_io_handle_t s_io;
+static esp_lcd_panel_handle_t s_panel;
+#if CONFIG_DISPLAY_HD69001_PHY_INTERNAL_LDO
+static esp_ldo_channel_handle_t s_phy_ldo;
+#endif
+static bool s_ready;
+static bool s_pwm_ready;
+static uint8_t s_brightness = CONFIG_DISPLAY_HD69001_BACKLIGHT_PERCENT;
 
-static esp_lcd_panel_handle_t    s_panel = NULL;
-static esp_lcd_panel_io_handle_t s_io    = NULL;
+const display_control_info_t *display_control_get_info(void)
+{
+    static const display_control_info_t info = {
+        .h_res = BSP_LCD_H_RES,
+        .v_res = BSP_LCD_V_RES,
+        .visible_h_res = BSP_LCD_VISIBLE_H_RES,
+        .visible_x_offset = CONFIG_DISPLAY_HD69001_X_OFFSET,
+        .bits_per_pixel = 24,
+        .draw_is_synchronous = true, // DPI CPU copy; DMA2D remains disabled
+    };
+    return &info;
+}
 
-/* ── ST7789 的 76x284 窗口偏移 ─────────────────────────────────────────────
- * ST7789 的显存是 240x320。76x284 面板只用到其中一个窗口，所以必须告诉面板
- * 驱动这个窗口从哪开始，否则显示内容会整体错位、边缘出现花条。
- *
- * ⚠ 下面两个值是按「窗口居中」算出来的推测值，必须点屏实测校准：
- *     X_GAP = (240 - 76)  / 2 = 82
- *     Y_GAP = (320 - 284) / 2 = 18
- *   实际取决于玻璃如何切以及 FPC 走线，厂家给的规格书里通常直接写了起始行列。
- *   校准方法：画一个正好铺满 BSP_LCD_H_RES x BSP_LCD_V_RES 的纯色矩形，
- *   调 gap 直到四边刚好贴合、没有多余色带。
- * ------------------------------------------------------------------------ */
-#define LCD_X_GAP   82      /* TODO 实测校准 */
-#define LCD_Y_GAP   18      /* TODO 实测校准 */
+static void delay_ms(unsigned ms)
+{
+    vTaskDelay(pdMS_TO_TICKS(ms));
+}
+
+static esp_err_t board_init(void)
+{
+    // Preload latches before enabling outputs. BL_EN's R2 pull-up may still
+    // turn the backlight on before firmware starts or while downloading.
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_BL, 0), TAG, "BL latch failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_RST, 0), TAG, "RESET latch failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_STBYB, 0), TAG, "STBYB latch failed");
+    const gpio_config_t outputs = {
+        .pin_bit_mask = (1ULL << BSP_LCD_PIN_RST) | (1ULL << BSP_LCD_PIN_STBYB) |
+                        (1ULL << BSP_LCD_PIN_BL),
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    ESP_RETURN_ON_ERROR(gpio_config(&outputs), TAG, "GPIO config failed");
+    const ledc_timer_config_t timer = {
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .duty_resolution = BSP_LCD_PWM_RESOLUTION,
+        .timer_num = BSP_LCD_PWM_TIMER,
+        .freq_hz = BSP_LCD_PWM_HZ,
+        .clk_cfg = LEDC_AUTO_CLK,
+    };
+    ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "PWM timer failed");
+    const ledc_channel_config_t channel = {
+        .gpio_num = BSP_LCD_PIN_BL,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = BSP_LCD_PWM_CHANNEL,
+        .timer_sel = BSP_LCD_PWM_TIMER,
+        .duty = 0,
+    };
+    ESP_RETURN_ON_ERROR(ledc_channel_config(&channel), TAG, "PWM channel failed");
+    s_pwm_ready = true;
+#if CONFIG_DISPLAY_HD69001_PHY_INTERNAL_LDO
+    const esp_ldo_channel_config_t phy = {
+        .chan_id = CONFIG_DISPLAY_HD69001_PHY_LDO_CHANNEL,
+        .voltage_mv = BSP_LCD_PHY_MV,
+    };
+    ESP_RETURN_ON_ERROR(esp_ldo_acquire_channel(&phy, &s_phy_ldo), TAG, "DPHY power failed");
+    ESP_LOGI(TAG, "DPHY: internal LDO%d, %d mV",
+             CONFIG_DISPLAY_HD69001_PHY_LDO_CHANNEL, BSP_LCD_PHY_MV);
+#else
+    ESP_LOGI(TAG, "DPHY: external 2.5 V supply");
+#endif
+    delay_ms(10);
+    return ESP_OK;
+}
+
+static esp_err_t panel_reset(void)
+{
+    // DSI LP-11 is established before releasing reset; STBYB is active low.
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_STBYB, 1), TAG, "STBYB failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_RST, 1), TAG, "RESET high failed");
+    delay_ms(5);
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_RST, 0), TAG, "RESET low failed");
+    delay_ms(10);
+    ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_PIN_RST, 1), TAG, "RESET release failed");
+    delay_ms(130);
+    return ESP_OK;
+}
+
+static void init_cleanup(void)
+{
+    s_ready = false;
+    if (s_pwm_ready) {
+        (void)ledc_stop(LEDC_LOW_SPEED_MODE, BSP_LCD_PWM_CHANNEL, 0);
+        s_pwm_ready = false;
+    }
+    (void)gpio_set_level(BSP_LCD_PIN_RST, 0);
+    (void)gpio_set_level(BSP_LCD_PIN_STBYB, 0);
+    if (s_panel) {
+        (void)esp_lcd_panel_del(s_panel);
+        s_panel = NULL;
+    }
+    if (s_io) {
+        (void)esp_lcd_panel_io_del(s_io);
+        s_io = NULL;
+    }
+    if (s_bus) {
+        (void)esp_lcd_del_dsi_bus(s_bus);
+        s_bus = NULL;
+    }
+#if CONFIG_DISPLAY_HD69001_PHY_INTERNAL_LDO
+    if (s_phy_ldo) {
+        (void)esp_ldo_release_channel(s_phy_ldo);
+        s_phy_ldo = NULL;
+    }
+#endif
+}
 
 esp_err_t display_control_init(void)
 {
-    if (s_panel) return ESP_OK;
+    if (s_ready) return ESP_OK;
+    esp_err_t ret = ESP_OK;
+    ESP_GOTO_ON_ERROR(board_init(), fail, TAG, "board initialization failed");
+    ESP_GOTO_ON_FALSE(esp_psram_is_initialized(), ESP_ERR_INVALID_STATE, fail, TAG,
+                      "PSRAM is required for the DPI frame buffer");
+    ESP_GOTO_ON_FALSE(CONFIG_DISPLAY_HD69001_X_OFFSET + BSP_LCD_VISIBLE_H_RES <= BSP_LCD_H_RES,
+                      ESP_ERR_INVALID_ARG, fail, TAG, "visible window exceeds DSI raster");
+    ESP_GOTO_ON_FALSE(BSP_LCD_LANE_MBPS * BSP_LCD_DSI_LANES >= BSP_LCD_PCLK_MHZ * 24,
+                      ESP_ERR_INVALID_ARG, fail, TAG, "insufficient RGB888 lane bandwidth");
 
-    /* ── 背光 ── */
-    gpio_config_t bl = {
-        .pin_bit_mask = (1ULL << BSP_LCD_PIN_BL),
-        .mode         = GPIO_MODE_OUTPUT,
-        .intr_type    = GPIO_INTR_DISABLE,
+    const esp_lcd_dsi_bus_config_t bus_config = {
+        .bus_id = 0,
+        .num_data_lanes = BSP_LCD_DSI_LANES,
+        .lane_bit_rate_mbps = BSP_LCD_LANE_MBPS,
     };
-    ESP_ERROR_CHECK(gpio_config(&bl));
-    gpio_set_level(BSP_LCD_PIN_BL, !BSP_LCD_BL_ON_LEVEL);   /* 初始化期间先关，避免闪白 */
-
-    /* ── SPI 总线 ──
-     * max_transfer_sz 给到一整帧，这样 LVGL 可以一次 flush 全屏。
-     * 整帧只有 42KB，不需要分块传输。 */
-    spi_bus_config_t bus = {
-        .sclk_io_num     = BSP_LCD_PIN_SCLK,
-        .mosi_io_num     = BSP_LCD_PIN_MOSI,
-        .miso_io_num     = -1,
-        .quadwp_io_num   = -1,
-        .quadhd_io_num   = -1,
-        .max_transfer_sz = BSP_LCD_FB_SIZE_BYTES,
+    ESP_GOTO_ON_ERROR(esp_lcd_new_dsi_bus(&bus_config, &s_bus), fail, TAG, "DSI bus failed");
+    const esp_lcd_dbi_io_config_t dbi_config = {
+        .virtual_channel = 0,
+        .lcd_cmd_bits = 8,
+        .lcd_param_bits = 8,
     };
-    ESP_ERROR_CHECK(spi_bus_initialize(BSP_LCD_SPI_HOST, &bus, SPI_DMA_CH_AUTO));
-
-    esp_lcd_panel_io_spi_config_t io_cfg = {
-        .dc_gpio_num       = BSP_LCD_PIN_DC,
-        .cs_gpio_num       = BSP_LCD_PIN_CS,
-        .pclk_hz           = BSP_LCD_PIXEL_CLOCK_HZ,
-        .lcd_cmd_bits      = 8,
-        .lcd_param_bits    = 8,
-        .spi_mode          = 0,
-        .trans_queue_depth = 10,
+    ESP_GOTO_ON_ERROR(esp_lcd_new_panel_io_dbi(s_bus, &dbi_config, &s_io), fail, TAG, "DBI IO failed");
+    const esp_lcd_dpi_panel_config_t dpi_config = {
+        .virtual_channel = 0,
+        .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
+        .dpi_clock_freq_mhz = BSP_LCD_PCLK_MHZ,
+        .in_color_format = LCD_COLOR_FMT_RGB888,
+        .out_color_format = LCD_COLOR_FMT_RGB888,
+        .num_fbs = 1,
+        .video_timing = {
+            .h_size = BSP_LCD_H_RES,
+            .v_size = BSP_LCD_V_RES,
+            .hsync_pulse_width = BSP_LCD_HSYNC,
+            .hsync_back_porch = BSP_LCD_HBP,
+            .hsync_front_porch = BSP_LCD_HFP,
+            .vsync_pulse_width = BSP_LCD_VSYNC,
+            .vsync_back_porch = BSP_LCD_VBP,
+            .vsync_front_porch = BSP_LCD_VFP,
+        },
     };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(
-        (esp_lcd_spi_bus_handle_t)BSP_LCD_SPI_HOST, &io_cfg, &s_io));
-
-    esp_lcd_panel_dev_config_t panel_cfg = {
-        .reset_gpio_num = BSP_LCD_PIN_RST,
-        .rgb_ele_order  = LCD_RGB_ELEMENT_ORDER_RGB,  /* TODO 颜色发蓝就换 BGR */
-        .bits_per_pixel = 16,
-    };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(s_io, &panel_cfg, &s_panel));
-
-    ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
-    ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
-
-    /* 窗口偏移，非标分辨率必需 */
-    ESP_ERROR_CHECK(esp_lcd_panel_set_gap(s_panel, LCD_X_GAP, LCD_Y_GAP));
-
-    /* TODO 以下三项按实际装配方向调：镜像/交换 XY/反色 */
-    ESP_ERROR_CHECK(esp_lcd_panel_mirror(s_panel, false, false));
-    ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(s_panel, false));
-    ESP_ERROR_CHECK(esp_lcd_panel_invert_color(s_panel, true)); /* ST7789 通常需要反色 */
-
-    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel, true));
-
-    ESP_LOGI(TAG, "ST7789 就绪 %dx%d gap=(%d,%d) %dMHz",
-             BSP_LCD_H_RES, BSP_LCD_V_RES, LCD_X_GAP, LCD_Y_GAP,
-             BSP_LCD_PIXEL_CLOCK_HZ / 1000000);
+    ESP_GOTO_ON_ERROR(esp_lcd_new_panel_dpi(s_bus, &dpi_config, &s_panel), fail, TAG, "DPI panel failed");
+    ESP_GOTO_ON_ERROR(panel_reset(), fail, TAG, "panel reset failed");
+    ESP_GOTO_ON_ERROR(jd9365_init_hd69001(s_io), fail, TAG, "panel registers failed");
+    // IDF has already allocated and cache-synced a black PSRAM frame buffer.
+    ESP_GOTO_ON_ERROR(esp_lcd_panel_init(s_panel), fail, TAG, "video start failed");
+    delay_ms(50);
+    s_ready = true;
+    ESP_GOTO_ON_ERROR(display_control_set_brightness(s_brightness), fail, TAG, "backlight failed");
+    ESP_LOGI(TAG, "HD69001C40 ready: %dx%d (visible width %d), RGB888, %d lanes at %d Mbps",
+             BSP_LCD_H_RES, BSP_LCD_V_RES, BSP_LCD_VISIBLE_H_RES,
+             BSP_LCD_DSI_LANES, BSP_LCD_LANE_MBPS);
     return ESP_OK;
+fail:
+    init_cleanup();
+    return ret;
 }
 
 esp_lcd_panel_handle_t display_control_get_panel(void)
 {
-    return s_panel;
+    return s_ready ? s_panel : NULL;
 }
 
-esp_err_t display_control_set_backlight(bool on)
+esp_lcd_panel_io_handle_t display_control_get_io(void)
 {
-    return gpio_set_level(BSP_LCD_PIN_BL,
-                          on ? BSP_LCD_BL_ON_LEVEL : !BSP_LCD_BL_ON_LEVEL);
+    return s_ready ? s_io : NULL;
 }
 
 esp_err_t display_control_set_brightness(uint8_t percent)
 {
-    /* TODO 接 LEDC PWM 做真正的调光。现在只做开/关。 */
-    return display_control_set_backlight(percent > 0);
+    if (percent > 100) return ESP_ERR_INVALID_ARG;
+    if (!s_ready) return ESP_ERR_INVALID_STATE;
+    ESP_RETURN_ON_ERROR(ledc_set_duty(LEDC_LOW_SPEED_MODE, BSP_LCD_PWM_CHANNEL,
+                                     BSP_LCD_PWM_MAX_DUTY * percent / 100), TAG, "PWM duty failed");
+    ESP_RETURN_ON_ERROR(ledc_update_duty(LEDC_LOW_SPEED_MODE, BSP_LCD_PWM_CHANNEL), TAG, "PWM update failed");
+    if (percent > 0) s_brightness = percent;
+    return ESP_OK;
+}
+
+esp_err_t display_control_set_backlight(bool on)
+{
+    return display_control_set_brightness(on ? s_brightness : 0);
 }

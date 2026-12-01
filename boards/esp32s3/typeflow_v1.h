@@ -29,7 +29,7 @@
  * 显示：76x284 SPI 彩屏，ST7789 控制器
  * ========================================================================
  * 面板是 ST7789 全尺寸(240x320)显存里的一个窗口，所以必须设 gap 偏移，
- * 否则画面会整体错位。偏移量要点屏时实测，见 system/controller/display_control.c。
+ * 否则画面会整体错位。偏移量要点屏时实测，见 system/controller/display_control_st7789.c。
  * ======================================================================== */
 #define BSP_LCD_SPI_HOST        SPI2_HOST
 #define BSP_LCD_PIN_SCLK        GPIO_NUM_12   /* TODO 待核对原理图 */

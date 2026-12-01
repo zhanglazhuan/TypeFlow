@@ -1,0 +1,6 @@
+config TYPEFLOW_LAUNCHER
+    bool
+    default y
+    select LV_FONT_MONTSERRAT_28
+    select LV_USE_FLEX
+    select LV_USE_SLIDER

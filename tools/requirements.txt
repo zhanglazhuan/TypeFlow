@@ -1,0 +1,8 @@
+# LVGLImage.py
+Pillow>=10
+pypng>=0.20220715.0
+lz4>=4
+# download_icons.py
+requests>=2.31
+fontTools>=4.50
+brotli>=1.1

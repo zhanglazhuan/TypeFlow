@@ -1,0 +1,55 @@
+menu "TypeFlow UI (NomadCast uilv)"
+
+config UILV_COMPONENT
+    bool
+    default y
+    select LV_FONT_FMT_TXT_LARGE
+    select LV_FONT_MONTSERRAT_14
+    select LV_USE_IME_PINYIN
+    select LV_USE_KEYBOARD
+    select LV_USE_BUTTONMATRIX
+    select LV_USE_TEXTAREA
+    select LV_USE_IMAGE
+    select LV_USE_LABEL
+    select LV_USE_BUTTON
+    select LV_USE_FLEX
+
+config UILV_DRAW_BUF_LINES
+    int "Partial draw buffer lines"
+    range 8 256
+    default 64
+
+choice UILV_ROTATION
+    prompt "UI rotation within the visible panel"
+    default UILV_ROTATION_270 if IDF_TARGET_ESP32P4
+    default UILV_ROTATION_0
+config UILV_ROTATION_0
+    bool "Portrait (280 x 1424)"
+config UILV_ROTATION_90
+    bool "Landscape 90 degrees (1424 x 280)"
+config UILV_ROTATION_180
+    bool "Portrait 180 degrees"
+config UILV_ROTATION_270
+    bool "Landscape 270 degrees (1424 x 280)"
+endchoice
+
+choice UILV_CJK_FONT
+    prompt "Default CJK font"
+    default UILV_CJK_FONT_NONE
+    help
+        Both complete generated font sources are compiled and available.
+        Only fonts referenced by the application are linked into firmware.
+        Select a CJK font only when the application partition can hold it.
+
+config UILV_CJK_FONT_NONE
+    bool "Montserrat 14 (small firmware, Latin/symbols only)"
+
+config UILV_CJK_FONT_HARMONY
+    bool "Complete HarmonyOS Sans SC 15px / 4bpp"
+
+config UILV_CJK_FONT_DENG
+    bool "Complete Deng 16px / 1bpp"
+
+endchoice
+
+endmenu

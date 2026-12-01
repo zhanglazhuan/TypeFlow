@@ -1,0 +1,26 @@
+menu "TypeFlow runtime monitor"
+    config TYPEFLOW_MONITOR_INTERVAL_SEC
+        int "Sample interval (seconds)"
+        range 1 3600
+        default 60
+    config TYPEFLOW_MONITOR_DRAM_PCT
+        int "Internal heap usage alert (%)"
+        range 1 100
+        default 80
+    config TYPEFLOW_MONITOR_PSRAM_PCT
+        int "PSRAM usage alert (%)"
+        range 1 100
+        default 80
+    config TYPEFLOW_MONITOR_MIN_INTERNAL
+        int "Minimum free internal heap (bytes)"
+        range 0 1048576
+        default 32768
+    config TYPEFLOW_MONITOR_ALERT_SEC
+        int "Continuous threshold duration before alert (seconds)"
+        range 0 3600
+        default 30
+    config TYPEFLOW_MONITOR_TASK_STACKS
+        bool "Report task stack watermarks (bytes)"
+        default n
+        select FREERTOS_USE_TRACE_FACILITY
+endmenu

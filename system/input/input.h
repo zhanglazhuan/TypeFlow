@@ -1,7 +1,7 @@
 /*
- * input — 矩阵坐标 -> 语义按键
+ * input — P4 键盘采集后端 -> 语义按键
  *
- * drivers/kbmatrix 只报 (row, col)。这一层负责：
+ * P4 键盘硬件接入方式尚未确定。这一层预留：
  *   - 查键位表得到键值
  *   - 处理修饰键状态（Shift/Ctrl/Alt/Fn）
  *   - 识别输入法专用键（选词 1~9、翻页、中英切换、中日切换）
@@ -62,7 +62,7 @@ typedef struct {
 
 typedef void (*input_cb_t)(const input_event_t *ev, void *ctx);
 
-/** @brief 初始化键盘链路：建 AW9523、起 kbmatrix、装键位表。 */
+/** P4 键盘硬件后端待接入，目前返回 ESP_ERR_NOT_SUPPORTED。 */
 esp_err_t input_init(input_cb_t cb, void *ctx);
 
 #ifdef __cplusplus

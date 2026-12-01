@@ -1,0 +1,11 @@
+{
+  "reference": "NomadCast/system/launcher",
+  "note": "Reference architecture adapted for TypeFlow; not a verbatim or complete source migration.",
+  "reference_sha256": {
+    "CMakeLists.txt": "849c9607118f1db6968e2431703c46b9fdee728162be7bf47b9fc740f3563a2c",
+    "launcher.c": "8a0352e6c6b8722aea74ec9f5322c0a01327c47efa36691a7eb47deb632c45cf",
+    "launcher.h": "9e3f9e196d5ac11061f6c8d8850916173e2aaccc4d6aae00ec7415f8d8575252",
+    "launcher_gesture.c": "7979dd9eb2980b131df23f97e40a228fa7602c6fa6b8b985446ac57a08a9b042",
+    "launcher_home_ui.c": "85254e541af65dab87e6ecfa9edee6fe60775793d1fa57373d1c978396466be3"
+  }
+}

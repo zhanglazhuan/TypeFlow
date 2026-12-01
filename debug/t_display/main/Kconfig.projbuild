@@ -1,0 +1,21 @@
+menu "HD69001C40 display test"
+
+choice T_DISPLAY_DEMO
+    prompt "Display demo"
+    default T_DISPLAY_DEMO_LVGL
+
+config T_DISPLAY_DEMO_LVGL
+    bool "LVGL Hello World (constant backlight)"
+
+config T_DISPLAY_DEMO_COLORS
+    bool "Color patterns and backlight PWM test"
+
+endchoice
+
+config T_DISPLAY_HOLD_MS
+    int "Hold each test pattern (ms)"
+    depends on T_DISPLAY_DEMO_COLORS
+    range 500 30000
+    default 2000
+
+endmenu

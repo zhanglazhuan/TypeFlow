@@ -1,0 +1,58 @@
+menu "HD69001C40 display control"
+    depends on IDF_TARGET_ESP32P4
+
+config DISPLAY_HD69001_H_RES
+    int "DSI active width (visible glass is 280 pixels)"
+    range 280 720
+    default 600
+    help
+        The supplied QV069HDU initialization specifies 600x1424 timing,
+        while the HD69001C40 specification lists 280x1424 visible pixels.
+        Start with the supplied 600-pixel raster; calibrate on hardware.
+
+config DISPLAY_HD69001_PCLK_MHZ
+    int "Requested pixel clock (MHz)"
+    range 20 80
+    default 60
+    help
+        60 MHz gives about 60.15 Hz with 680x1467 total timing.
+        ESP-IDF rounds the clock using an integer divider.
+
+config DISPLAY_HD69001_X_OFFSET
+    int "Visible 280-pixel window start column in DSI raster"
+    range 0 440
+    default 0
+    help
+        UI resolution remains 280x1424 before rotation. Adjust only this
+        offset if the glass's visible strip is shifted within the supplied
+        600-pixel timing. Offset + 280 must not exceed DSI active width.
+
+config DISPLAY_HD69001_LANE_MBPS
+    int "DSI bit rate per data lane (Mbps)"
+    range 400 1500
+    default 1000
+    help
+        Two data lanes, RGB888. Must cover pixel_clock * 24 / 2,
+        plus protocol overhead. Do not copy the supplier's 180 MHz
+        clock directly as a two-lane bit rate.
+
+config DISPLAY_HD69001_PHY_INTERNAL_LDO
+    bool "Supply DPHY from the ESP32-P4 internal LDO"
+    default y
+    help
+        Assumes the main board connects LDO_VO3 to VDD_MIPI_DPHY.
+        Disable if the board already supplies DPHY externally at 2.5 V.
+        The adapter schematic does not describe this main-board rail.
+
+config DISPLAY_HD69001_PHY_LDO_CHANNEL
+    int "DPHY LDO channel on main board"
+    depends on DISPLAY_HD69001_PHY_INTERNAL_LDO
+    range 1 4
+    default 3
+
+config DISPLAY_HD69001_BACKLIGHT_PERCENT
+    int "Backlight brightness after initialization (%)"
+    range 1 100
+    default 50
+
+endmenu

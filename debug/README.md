@@ -14,13 +14,16 @@ cd debug\t_hello
 ```
 
 注意：子工程的 `sdkconfig.defaults` 要自己带 PSRAM 和 FATFS 那几项，
-它们**不会**从主工程继承（各自是独立工程）。照抄 `t_hello/sdkconfig.defaults` 即可。
+它们**不会**从主工程继承（各自是独立工程）。S3 工程可参考 `t_hello/sdkconfig.defaults`；
+P4 工程使用自己的 HEX PSRAM 配置，不能照抄 S3 的 Octal 配置。
 
 ## 现有
 
 | 工程 | 验证内容 | 状态 |
 |---|---|---|
 | `t_hello` | 工具链、烧写、串口、PSRAM 容量 | ✅ 可用 |
+| `t_display` | ESP32-P4 经转接板驱动 HD69001C40 / JD9365DA-H3；默认 LVGL Hello World，复用公共 uilv/controller/jd9365 | 用户已确认原测试显示效果；公共 UI 迁移后待上板复核，见 [说明](t_display/README.md) |
+| `t_system` | P4 logs / events / monitor / OTA 接口冒烟；无网络请求或 OTA 写入 | 已通过构建，尚未上板运行，见 [说明](t_system/README.md) |
 
 ## 按里程碑要补的
 

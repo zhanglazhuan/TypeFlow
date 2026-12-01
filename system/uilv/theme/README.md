@@ -1,1 +1,1 @@
-此目录留给 uilv 的 theme 部分，接入 LVGL 后填充。见 ../uilv.h 文件头。
+迁入 NomadCast 的 `ls_theme.c/.h`。源项目 `ls_theme_init()` 目前为空实现，沿用 LVGL 默认主题。

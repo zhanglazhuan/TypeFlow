@@ -1,0 +1,13 @@
+menu "TypeFlow OTA"
+    config TYPEFLOW_OTA_MANIFEST_URL
+        string "Default manifest URL (empty disables implicit checks)"
+        default ""
+    config TYPEFLOW_OTA_ALLOW_HTTP
+        bool "Allow HTTP for local development"
+        default n
+        select ESP_HTTPS_OTA_ALLOW_HTTP
+    config TYPEFLOW_OTA_TLS_BUNDLE
+        bool
+        default y
+        select MBEDTLS_CERTIFICATE_BUNDLE
+endmenu

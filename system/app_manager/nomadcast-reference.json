@@ -1,0 +1,9 @@
+{
+  "reference": "NomadCast/system/app_manager",
+  "note": "Reference architecture adapted for TypeFlow; not a verbatim or complete source migration.",
+  "reference_sha256": {
+    "app_manager.c": "88d1fded90d101026f5782cb8c3040aca0b8836764c7c938e0806751bbfe2073",
+    "app_manager.h": "d8e55d34394dae50342009611b3e6be1dcf335cd35fb64525cb1d8ded1d41535",
+    "CMakeLists.txt": "207e57df1dcbf420d57ceef4328da4390ba65a0d3a41c97a4515acb3f4856152"
+  }
+}

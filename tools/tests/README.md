@@ -23,3 +23,12 @@ gcc -I../../app/ime -o test_pinyin test_pinyin.c ../../app/ime/*.c
 - 未打完的半个音节（`zhonguo` 打到 `zhong` 时应已有候选）
 - 边界：空串、超长串（`IME_MAX_INPUT_LEN`）、非法字符
 - 部分转换：`woshi` 选「我」后应剩 `shi` 继续出候选（见 `ime_commit` 的 TODO）
+
+## NomadCast 迁入工具回归
+
+`test_migrated_tools.py` 覆盖实际分区大小与边界、批量图片缩放、图标透明度、字体转换命令与失败传播。
+安装 `tools/requirements.txt` 后执行：
+
+```powershell
+python -m unittest discover -s tools/tests -p test_migrated_tools.py -v
+```

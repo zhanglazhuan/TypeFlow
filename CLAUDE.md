@@ -4,30 +4,29 @@
 
 ## 项目目标
 
-基于 ESP32-S3 的智能键盘，用一块长条屏显示输入法候选词（需求见 `PROGRAM.md`）：
+基于 ESP32-P4 的智能键盘（产品只维护 P4），用一块长条屏显示输入法候选词（需求见 `PROGRAM.md`）：
 
 - **v1**：为墨水屏设备提供中文/日文输入
 - **v2**：AI 补全与下一个词预测
 
 ## 当前状态
 
-工程骨架已搭好并能编过（`idf.py build` 通过，固件 ~317 KB）。
-线协议已实现并有 42 项自测全通过（`protocol/ref/`，含中日文、粘包、分片、重同步）。
-**但固件还没有在真实硬件上跑过**，
-所以标了 `TODO` 的地方基本都是等硬件确认的占位值，其中最关键的三处：
-
-1. `boards/esp32s3/typeflow_v1.h` 的引脚分配 —— 未与原理图核对
-2. `system/controller/display_control.c` 的 `LCD_X_GAP` / `LCD_Y_GAP` —— 按居中推算，必须点屏实测
-3. `system/input/input.c` 的键位表 —— 全是占位，要靠 `debug/t_kbmatrix` 逐键测出来
+主工程已切换 ESP32-P4，并通过 `idf.py build`（固件约 1.53 MiB，双 OTA 单槽 3 MiB）。
+`debug/t_display` 已由用户实测颜色与 LVGL 显示；本轮公共系统组件迁入后尚未再次刷板。
+线协议已有 42 项自测；UILV 主机回归、OTA/日志主机回归及工具回归已通过。
+P4 键盘采集、HID 后端、候选条正式 UI 和无线连接仍待实现，不把占位项当作可用功能。
 
 ## 硬件
 
-- MCU：ESP32-S3 **N16R8** → 16 MB Flash + 8 MB PSRAM（Octal 八线）
-- 显示：76×284 SPI 彩屏，**ST7789** 控制器
-- 键盘矩阵：经 **AW9523B** I2C IO 扩展（一片 16 IO = 8×8；加第二片到 0x59 可做 8×16）
-
-⚠ **Octal PSRAM 占用 GPIO33~37**（QUAD 版本不占），加上 Flash 占 GPIO26~32，
-可用 GPIO 只剩约 26 个。这就是键盘矩阵必须走 IO 扩展的原因。
+- MCU：ESP32-P4；主工程沿用 16 MiB Flash 分区布局。
+- PSRAM：复用已验证的 HEX / 200 MHz 配置；不套用 S3 Octal 设置。
+- 显示：HD69001C40 / JD9365DA-H3，经转接板连接双通道 MIPI DSI，RGB888。
+- 屏幕控制脚：GPIO36 RESET、GPIO38 STBYB、GPIO40 BLPWM。
+- 控制台：USB Serial/JTAG；默认 UART0 RX 与 GPIO38 冲突。
+- `boards/esp32p4/typeflow_hd69001.h` 是显示引脚与时序的唯一来源。
+- 玻璃可见宽 280，传输宽 600，高 1424；裁切仍待标定，保持点屏成功参数。
+- P4 无内置 WiFi/BLE，网络与无线 HID 需按实际外部硬件接入。
+- 原 AW9523 / kbmatrix 驱动已从工作区删除，不恢复，也不让产品构建依赖它们。
 
 **没有 SD 卡，也不打算加。** 所有持久化都在片内 16 MB flash 上（见分区表）：
 词库 6 MB、用户词频 1 MB 完全够用，而且 `esp_partition_mmap` 出来当数组查比走
@@ -42,7 +41,10 @@ ESP-IDF **v5.5.3**，装在 `C:\Espressif`，IDF 路径 `C:\Espressif\frameworks
 **关键：工具调用之间 shell 状态不保留，必须在同一条命令内先激活环境再执行 idf.py：**
 
 ```powershell
-. C:\Espressif\frameworks\esp-idf-v5.5.3\export.ps1 | Out-Null; idf.py build
+. C:/Espressif/frameworks/esp-idf-v5.5.3/export.ps1 | Out-Null
+$env:IDF_TARGET = 'esp32p4'
+$env:PYTHONUTF8 = '1'
+idf.py build
 . C:\Espressif\frameworks\esp-idf-v5.5.3\export.ps1 | Out-Null; idf.py -p COM<N> flash monitor
 . C:\Espressif\frameworks\esp-idf-v5.5.3\export.ps1 | Out-Null; idf.py size
 . C:\Espressif\frameworks\esp-idf-v5.5.3\export.ps1 | Out-Null; idf.py fullclean
@@ -76,11 +78,10 @@ ESP-IDF **v5.5.3**，装在 `C:\Espressif`，IDF 路径 `C:\Espressif\frameworks
 
 ```
 main/TypeFlow.c          app_main()，只做初始化编排（顺序有依赖，文件头有说明）
-boards/esp32s3/          引脚真相来源。任何 .c 里出现裸 GPIO 号都算 bug
-drivers/aw9523/          AW9523B IO 扩展，handle 式，可多片
-drivers/kbmatrix/        矩阵扫描，只报 (row,col)，不认识键值
-system/controller/       硬件门面：i2c_control(共享总线) / display_control(ST7789)
-system/input/            (row,col) → 语义按键 + 修饰键状态 + 键位表
+boards/esp32p4/          产品引脚/时序来源；.c 不写裸 GPIO
+drivers/jd9365/          已验证的 HD69001 初始化序列
+system/controller/       产品显示门面：P4 DSI / JD9365
+system/input/            语义按键接口，P4 采集后端待接入
 system/target/           ★ 品牌归类：每个品牌能用哪些通道、怎么提交文本
 system/hidout/           把文字发给主机，四个后端 (USB-HID/USB-host/BLE/TypeFolio)
 system/storage/          片内 flash 持久化：nvs + dict分区mmap + userdict。无 SD 卡
@@ -136,7 +137,7 @@ strncmp`，全是 libc。验证方法见 `tools/ime-test/`（它能用主机 gcc
 - 用户词频存哪 → `ime_userdata_store_t`（板上是 littlefs，PC 上是临时文件）
 
 注意 `ime_dict_source_t.map` 的形状是「给 offset 要指针」而不是「整块基地址」：
-这样万一 6 MB 一次性 mmap 在 S3 上失败，改成分段映射只需动 `system/storage/storage.c`
+这样万一 6 MB 一次性 mmap 失败，改成分段映射只需动 `system/storage/storage.c`
 一个函数，ime 内部一行都不用改。
 
 `system/storage` 只提供**裸字节**接口（`storage_dict_map()` 返回 `const uint8_t*`），
@@ -165,9 +166,9 @@ strncmp`，全是 libc。验证方法见 `tools/ime-test/`（它能用主机 gcc
 
 ### 3. 上层不直接碰 `drivers/`，一律经 `system/controller/`
 
-I2C 总线是共享资源（AW9523 可能两片，以后可能加传感器），所以总线在
-`i2c_control.c` 集中创建，驱动只接收 handle。谁先 init 谁建总线的做法会在加第二个
-器件时撞 `ESP_ERR_INVALID_STATE`。
+显示由 controller 统一管理电源、复位、DSI 和背光，驱动只负责面板命令。
+上层通过 `display_control_*` 使用屏幕；LVGL 的所有者任务和异步调用约定见 `system/uilv/README.md`。
+P4 键盘总线/引脚尚未定义，不保留对已删除 `i2c_control` 的运行依赖。
 
 ### 4. 分区表已定型，改它等于清掉用户词库
 
@@ -213,9 +214,9 @@ userdict @0xc20000 1M     littlefs，用户自造词/词频，唯一可写区
 reMarkable 那条是反着接：TypeFlow 当 host 连平板默认的 RNDIS gadget，
 在 usb0 上跑 TCP + TypeFlow 协议。用 Espressif 官方组件 `espressif/iot_usbh_rndis`。
 
-**ESP32-S3 只有一个 USB-OTG 外设，两种角色不能并存**，只能按目标品牌切。
-所以硬件上 USB-C 口必须支持双角色（VBUS 可供可取）—— 这条在原理图定稿前要定，
-见 `system/hidout/hidout_usbhost.c` 文件头的 VBUS 说明。
+USB host / device 的实现按 P4 实际端口布线和 VBUS 供电方案确定，
+不再套用 S3 的控制器数量限制。硬件接入要求见 `system/hidout/hidout_usbhost.c`。
+USB Serial/JTAG 用于本机日志调试。
 
 ### 品牌归类在 `system/target/`
 
@@ -270,13 +271,12 @@ override/trampoline 能力在这里用不上，只用它的注入能力。
 
 `hidout` 两个后端第一版只实现 USB：不用管配对和供电，串口能看日志，调 IME 时干扰最小。
 
-1. `debug/t_hello` 烧通 —— 确认工具链、串口、**PSRAM 报出 8 MB**（报 0 就是 `SPIRAM_MODE_OCT` 没对）
-2. `debug/t_lcd` 点屏 —— 产出物是校准好的 `LCD_X_GAP` / `LCD_Y_GAP`
-3. `debug/t_aw9523` —— 确认 chip ID 读到 0x23
-4. `debug/t_kbmatrix` —— 产出物是 `system/input/input.c` 的真实键位表
-5. `debug/t_usbhid` —— 主机能收到英文
-6. `app/ime` 在 PC 上跑通拼音→候选（配 `tools/dict_build.py`）
-7. 接 LVGL，`candbar` 上屏（步骤见 `system/uilv/uilv.h` 文件头）
+1. `debug/t_display`：P4 屏幕和 LVGL 已点亮；复用 drivers/jd9365、controller 和 uilv。
+2. `debug/t_system`：公共日志、监控、OTA 与事件接口已通过 P4 编译，设备冒烟待运行。
+3. 确认 P4 键盘硬件接入方式，再实现采集/键位映射，不使用旧 S3 占位 GPIO。
+4. `debug/t_usbhid`：实现并验证主机收到英文。
+5. 在 PC 验证拼音→候选并接入 candbar UI；UILV 9.5.0 已完整迁入，见组件 README。
+6. 接入选定的网络硬件后联调 OTA 与可选日志上传，不默认连接 NomadCast 服务。
 
 **与上面并行、且越早越好的一件事**：跑 `receiver/remarkable/xovi-ext/SPIKE.md` 的
 步骤 1 和风险清单最后一条 —— 只需 SSH 上去跑几条 `nm` 和 `fc-list`，
@@ -289,14 +289,11 @@ override/trampoline 能力在这里用不上，只用它的注入能力。
 
 ## 尚未引入的依赖
 
-`main/idf_component.yml` 目前只声明 `idf`，**首次构建不需要联网**。按里程碑要加：
-
-- `lvgl/lvgl` —— 接 UI 时（第 7 步）
-- `espressif/esp_tinyusb` —— 接 USB HID 时。注意 TinyUSB **不在核心 IDF 内**，
-  `components/usb` 是 USB **Host** 栈，不是这个
-- `joltwallet/littlefs` —— 挂 userdict 分区时
-
-NimBLE 在核心 IDF 内，已在 `sdkconfig.defaults` 开好，不需要声明。
+`system/uilv/idf_component.yml` 已声明 `lvgl/lvgl` 9.5.0，首次构建需联网下载。
+后续按硬件需求引入 TinyUSB（USB device）和 littlefs（挂载 userdict）；
+P4 的 WiFi/BLE 另选外部方案，不在默认配置开启 S3 NimBLE。
+公共 OTA / monitor / logs 的可配置项使用各自组件 `Kconfig`。
+日志默认 RAM；OTA URL / 上传 URL 默认空。用户字库偏移不变。
 
 ## 约定
 
@@ -304,3 +301,13 @@ NimBLE 在核心 IDF 内，已在 `sdkconfig.defaults` 开好，不需要声明�
 - 文档与代码注释用中文；模块头用块注释说明职责与来源，踩坑处就地写明原因。
 - 参考项目 `D:\Codes\DeepStoa`（同一作者、同 IDF 版本的墨水屏学习机），
   搬代码前先看它对应模块，但注意上面列的"刻意差异"。
+
+## Launcher 与横屏 UI
+
+产品逻辑分辨率固定 1424×280。LVGL 在 280×1424 可见面板上设置 270 度旋转，
+uilv 的 flush 直接调用 lv_display_rotate_area / lv_draw_sw_rotate，无自定义旋转算法。
+保留已验证的 600×1424 DSI 光栅；DISPLAY_HD69001_X_OFFSET 指定可见 280 列的起始位置，
+默认 0，实际位置仍需上板标定。不要把传输宽度当作 UI 分辨率。
+main 启动后进入应用首页（非账号认证），注册 Settings；生命周期 API 只在 UI 所有者任务调用。
+新组件：system/app_manager、system/launcher、app/settings_app。app/settings_app 使用 MVC + ESP HAL，
+system/settings 是独立 NVS 亮度服务，两者组件名不能重名。产品默认启用 Deng 中文字体。

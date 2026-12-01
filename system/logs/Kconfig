@@ -1,0 +1,27 @@
+menu "TypeFlow structured logs"
+    config TYPEFLOW_LOG_RING_LINES
+        int "RAM ring lines"
+        range 8 256
+        default 64
+    config TYPEFLOW_LOG_LINE_BYTES
+        int "Maximum JSON line bytes"
+        range 256 1024
+        default 384
+    config TYPEFLOW_LOG_DIRECTORY
+        string "Optional mounted VFS log directory (empty = RAM only)"
+        default ""
+        help
+            The application owns filesystem mounting. No SD card is required.
+            Parent directories must already exist. Storage can also be enabled
+            after mounting via log_system_enable_file_storage().
+    config TYPEFLOW_LOG_UPLOAD_URL
+        string "Optional HTTPS NDJSON upload URL (empty disables uploader)"
+        default ""
+    config TYPEFLOW_LOG_UPLOAD_API_KEY
+        string "Optional X-Api-Key header"
+        default ""
+    config TYPEFLOW_LOG_TLS_BUNDLE
+        bool
+        default y
+        select MBEDTLS_CERTIFICATE_BUNDLE
+endmenu

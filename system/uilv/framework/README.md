@@ -1,1 +1,2 @@
-此目录留给 uilv 的 framework 部分，接入 LVGL 后填充。见 ../uilv.h 文件头。
+迁入 NomadCast 的 `page_navigator`：页面注册、十级返回栈、页面切换与异步删除。
+仅在 UI 所有者任务调用；详见 `../README.md`。不依赖播放器或应用管理器实现。

@@ -1,0 +1,8 @@
+{
+  "source": "NomadCast/system/ota",
+  "sha256": {
+    "CMakeLists.txt": "ae4a4840c01ac2ada397965dacb4ef5559fd0f5e4c9f0913004df512b0e9809f",
+    "ota.c": "2b86661b15f8847ad8277117a479883b95197961dfb8edc8c54aae1b4e010002",
+    "ota.h": "36b4fed1df78e56d0e52d75e5b6270d5e13bf84a25a4384f686da979634c2c97"
+  }
+}
